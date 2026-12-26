@@ -22,17 +22,38 @@ weights.
 The workspace has 18 tests; formatting, tests, and Clippy with warnings denied
 pass. A quiet-host `O_DIRECT` matrix,
 RAM-copy and CUDA-transfer microbenchmarks, representative compute/application
-prefill staging, MTP/no-MTP matched output checks, and configured-context memory
-profiling are documented in `EXPERIMENTS.md`. The corpus builder reports
-109,802 planned prefill positions with split labels and exact-duplicate
-handling; only a 1,400-position prompt has a live full-layer prefill trace.
+prefill staging, a read-only `O_DIRECT`/pinned-H2D overlap probe, MTP/no-MTP
+matched output checks, and configured-context memory profiling are documented
+in `EXPERIMENTS.md`. The selected 262,144-context no-MTP baseline loaded and
+CUDA-registered the full 11.28 GiB expert arena; its 2.82 GiB VRAM cache is a
+duplicate subset, so this baseline is not majority-SSD-resident. The corpus
+builder reports 109,802 planned prefill positions with split labels and
+exact-duplicate handling. The selected 12-input, development-only stratified
+subset now has full-layer captures for all 4,484 prefill positions.
+
+The selected GSQ-RCO Strata log has an INT8/262,144-context run reaching 249,831
+prompt tokens, but 123,690 were prefix-reused, the request had no planted-fact
+retrieval verdict, and KV streaming logged an overflow. Separate E128 and
+regular-Qwen4 250K fills use different model/configuration variants and are not
+retrieval evidence.
+
+The corpus scope decision is recorded: trace one lower-median, development-only
+input from each available domain × length stratum; leave validation and held-out
+inputs untouched. A 60-position smoke trace passed the existing prefill reader;
+the complete subset then passed the Rust reader and route/weight validation.
+It contains 179,360 layer-token route rows and 17,936 selected feature rows.
+Synthetic multi-turn fixtures are accepted for plumbing smoke only, not as
+evidence of natural-conversation workload coverage.
 
 The gate remains open: router logits, true verify weights, rejected MTP draft
-IDs, cold application SSD-to-RAM overlap, and unique expert/file-backed
-residency are unresolved. Synthetic conversation fixture adequacy is also
-unconfirmed because no approved natural conversation corpus is available. At
-the latest check no Strata process was running; recheck before any new hardware
-run.
+IDs and per-event deadlines are unavailable; cross-mode route drift, cold
+application SSD-to-RAM overlap, bounded expert residency and file-backed page
+attribution are unresolved. The selected 16K/64K/128K/250K INT8 retrieval
+ladder remains open. Do not claim natural-conversation coverage without an
+approved corpus. Recheck that no other Strata process is active before any new
+hardware run. A separate Strata `--serve` process was active at final review;
+it was left untouched, so do not start further GPU profiling until its status
+is confirmed clear.
 
 ## Next actions
 
@@ -42,13 +63,12 @@ run.
 2. Capture rejected MTP proposal IDs at source if draft-history analysis is
    required; the current join only recovers accepted proposals from committed
    output IDs.
-3. Decide whether the synthetic conversation fixtures are adequate. Do not add
-   private conversation history; ask for an approved corpus if natural
-   conversation coverage is needed.
-4. If a complete residency budget is required, instrument unique expert pages,
-   duplicate mappings, and application-level SSD-to-RAM overlap without
-   flushing caches or disturbing unrelated processes.
-5. The 109,802-position corpus is in ignored `traces/phase1/corpus-v1/`; it has
-   split/group labels but has not been fully traced.
+3. Measure a bounded/mapped expert-source configuration's unique page union,
+   duplicate mappings, PLE residency, and application-level SSD-to-RAM overlap
+   without flushing caches or disturbing unrelated processes.
+4. Run the selected INT8 16K/64K/128K/250K ladder with synthetic planted-fact
+   retrieval checks; do not substitute E128 or other Qwen4 fills.
+5. Keep synthetic conversation fixtures scoped to plumbing smoke; obtain an
+   approved natural corpus only if that workload coverage becomes a requirement.
 
 Do not add machine-specific paths or raw model/trace artifacts to Git.

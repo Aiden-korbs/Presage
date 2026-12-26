@@ -5,8 +5,9 @@
 Status: **in progress; gate open**. Static inventory, legacy trace readers, a
 validated native-pack route/MTP join, a validated prefill route-override replay,
 a trace-schema draft, a local leakage-aware corpus builder, and storage,
-transfer, compute, and memory profiling are in place. Remaining gaps are listed
-below; see `EXPERIMENTS.md` for the evidence and limitations.
+transfer, device-level SSD/H2D overlap, compute, and component memory profiling
+are in place. Remaining gaps are listed below; see `EXPERIMENTS.md` for the
+evidence and limitations.
 
 - [x] Clone the project and record an initial, non-invasive host inventory.
 - [x] Locate candidate Qwen/GSQ-RCO, Strata, and MTP resources; keep their paths
@@ -39,27 +40,49 @@ below; see `EXPERIMENTS.md` for the evidence and limitations.
 - [x] Build a split-labeled input corpus with 109,802 planned prefill positions.
   It includes coding, debugging, mathematical reasoning, agentic prompts, long
   documents, and synthetic multi-turn conversation fixtures; no private
-  conversation history is used. The full corpus has not yet been traced.
+  conversation history is used. Synthetic conversation fixtures are accepted
+  only as plumbing smoke coverage, not as representative natural conversations.
 - [x] Collect matched trace-off/on timing pairs and confirm identical generated
   IDs. A fixed CPU-sharing-off ABBA-style comparison found an 8.6% trace-on
   timing increase with two runs per arm; this is diagnostic, not a stable
   correction.
 - [x] Profile read-only sequential/random storage and host memcpy plus pinned
   and pageable RAM-to-VRAM/VRAM-to-RAM copies.
+- [x] Measure bounded `O_DIRECT` SSD-read/H2D overlap using the existing native
+  GGUF; three five-repeat batches showed a 25.9% median wall-time reduction for
+  a four-buffer pipeline. This is device-path evidence, not Strata application
+  staging.
 - [x] Profile representative model compute and application prompt-path expert
   staging under matched conditions. Cold-cache application SSD-to-RAM staging
   and overlap remain unmeasured.
 - [x] Capture and attribute the major process, CUDA, KV, expert-cache, prompt,
   and verifier memory terms at the configured 262,144-token no-MTP context.
-- [ ] Resolve unique expert residency, duplicate/file-backed pages, and the
-  complete host staging/page-cache budget; do not add overlapping RSS/PSS,
-  mapped weights, and allocation categories.
-- [ ] Confirm synthetic multi-turn conversation fixtures are adequate for the
-  intended workload coverage. No approved natural conversation corpus is
-  available; no private history is used.
+  That reference run loaded and CUDA-registered the full 11.28 GiB expert arena,
+  so it is not strict-majority-SSD.
+- [ ] Measure page-union residency, source-file cache overlap, and complete
+  pinned/non-pinned staging for a separate bounded or mapped expert-source
+  configuration. Do not add overlapping RSS/PSS, mapped weights, and allocation
+  categories.
+- [x] Audit historical long-context logs and distinguish exact GSQ-RCO capacity
+  evidence from other Qwen4 configurations. The selected-model log reached
+  249,831 prompt tokens under a 262,144 context, but reused a large prefix and
+  contains no retrieval verdict.
+- [ ] Run the selected INT8 reference at the agreed 16K/64K/128K/250K ladder
+  with planted-fact retrieval checks. The historical 250K request is not a
+  fresh 250K prefill and logged a KV-streaming overflow.
+- [x] Select split-safe corpus trace coverage: one lower-median development
+  input from each available domain × length stratum (12 strata, 4,484 prefill
+  positions); keep validation/held-out inputs untouched and the remaining
+  corpus for later evaluation.
+- [x] Capture and validate full-layer route traces for the selected 12-input
+  stratified subset: 4,484 positions across all 40 layers, 179,360 route rows,
+  and 17,936 selected feature rows. The Rust reader passed all 12 trace files;
+  route IDs are bounded, BF16 weights/features are finite, and row sums are
+  0.997559–1.002686.
 
 **Gate:** validated execution traces, measured hardware profile, and a complete
-memory budget. Not passed: router logits and true fused verify weights are not
-captured, rejected MTP draft IDs are absent, cold application SSD staging and
-unique expert residency are unresolved, and conversation-fixture adequacy is
-unconfirmed.
+memory budget. Not passed: router logits, true fused verify weights, rejected
+MTP draft IDs, and per-event deadlines are unavailable; cross-mode route drift,
+application-level cold SSD staging, bounded expert residency, and long-context
+retrieval are unresolved. Synthetic conversation fixtures are plumbing-only;
+no natural-conversation workload coverage is claimed.

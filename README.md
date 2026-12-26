@@ -37,7 +37,7 @@ Presage is not a model-pruning, expert-merging or weight-requantisation project.
 | Existing files | Native GGUF: 15,051,128,128 bytes; PLE GGUF: 11,520,258,240 bytes; these are file sizes, not live allocations |
 | Context target | 256K tokens |
 
-Use the existing original, unpruned GSQ-RCO checkpoint, expert pack, MTP drafter and optimised Strata configuration as references; do not download redundant checkpoint copies. Prior Strata results report approximately 250K-token prefill on the 8 GB GPU, including a verified E128 fill. That reference result does not establish Presage's strict SSD-resident performance or full-context retrieval accuracy. Confirm model figures against the actual local manifest before experiments.
+Use the existing original, unpruned GSQ-RCO checkpoint, expert pack, MTP drafter and optimised Strata configuration as references; do not download redundant checkpoint copies. Historical Strata logs for the original GSQ-RCO pack reached a 249,831-token prompt under a 262,144-token INT8-KV context, but 123,690 tokens were prefix-reused and the run logged a KV-streaming overflow. A separate E128 run reached 250,320 tokens, but E128 is a 128-experts-per-layer compressed variant with a separate pack and MTP setup. Neither result contains a long-context retrieval verdict, and neither establishes Presage's strict SSD-resident performance. Exact configurations and caveats are in `EXPERIMENTS.md`.
 
 ## Architecture
 
@@ -79,12 +79,12 @@ A strict majority-SSD-resident experiment for the 11.28 GiB expert pool requires
 
 ### Phase 1 memory evidence and open worksheet
 
-The latest selected no-MTP run used a 262,144-token maximum context, INT8 KV and `--kv-resident 4096`. Strata reported 4,096 of 262,144 cells per QSA layer in VRAM and 2.58 GiB pinned host RAM for full K/V copies. This is major-component accounting, not a completed unique-expert/page-residency ledger. Categories below overlap where noted and must not be summed as independent allocations.
+The latest selected no-MTP run used a 262,144-token maximum context, INT8 KV and `--kv-resident 4096`. Strata reported 4,096 of 262,144 cells per QSA layer in VRAM and 2.58 GiB pinned host RAM for full K/V copies. Its log also reports loading the full 11.28 GiB expert arena and successfully registering it with CUDA. This reference run is therefore not a strict SSD-resident experiment: the expert payload alone exceeds the 5.64 GiB majority-SSD limit, before counting the duplicate VRAM cache. Categories below overlap where noted and must not be summed as independent allocations.
 
 | Consumer | VRAM | Pinned RAM | Non-pinned RAM / notes |
 | --- | --- | --- | --- |
 | Non-expert trunk weights, embeddings and routers | 1,241.47 MiB native dense projections, 398 MiB output head, and 172 MiB pack arena were reported at distinct startup marks; not a single additive total | 970 MiB token-embedding mapping was reported; placement/overlap needs attribution | Part of process PSS/RSS; exact physical and duplicate page residency unresolved |
-| Routed expert cache | 2,561 slots, logged as 2.82 GiB; included in device/process peaks | Expert payload is memory-mapped/registered; exact unique resident bytes not established | Native expert payload is 11.28 GiB on disk; unique resident pages and duplicates remain unresolved |
+| Routed expert cache | 2,561 slots, logged as 2.82 GiB; duplicates selected expert payload already present in the host arena | Full 11.28 GiB expert arena was loaded and `cudaHostRegister` succeeded; logical expert payload resident in host RAM is at least 11.28 GiB | This selected baseline fails the strict majority-SSD envelope; source-file cache overlap and arena padding still need attribution |
 | KV and recurrent/context state | Session-stage delta after subtracting reported dense projections is about 1,071 MiB, but includes GDN/QSA and other state | 2.58 GiB pinned K/V copies; 4,096/262,144 QSA cells per layer resident in VRAM | No complete non-pinned split reported |
 | Activations and GPU scratch | Prompt-path estimate 864 MiB `bytes_needed_owned`; verifier buffers reported as 40.2 MiB; pool/free-memory deltas overlap | Part of the process peak; exact split unavailable | Part of the process peak; exact split unavailable |
 | Expert-major token groups and intermediate outputs | Included in prompt/verify workspaces; no independent peak allocation | Not separately identified | Not separately identified |
@@ -97,7 +97,7 @@ The latest selected no-MTP run used a 262,144-token maximum context, INT8 KV and
 
 Named CUDA free-memory marks were 7,094 MiB after context/weight-arena setup, 4,782 MiB after dense weights plus session, 4,384 MiB after the output head, 4,216 MiB after other startup work, 1,280 MiB after expert-cache creation, 1,270 MiB after prompt-buffer initialization, 1,220 MiB after the prompt, and 1,176 MiB after verifier binding. These deltas anchor major device allocations, but do not provide an independent label for every internal allocator. See `EXPERIMENTS.md` for measurement notes and non-additive accounting.
 
-**Budget gate remains open:** unique expert payload and duplicate/file-backed pages, complete pinned/non-pinned staging, and PLE residency are not fully attributed. Do not claim the strict majority-SSD-resident envelope from the current totals.
+**Budget gate remains open:** the selected default arena is known to retain the full 11.28 GiB expert payload in host RAM and is not strict-majority-SSD. A separate bounded/mapped expert-source configuration still needs measured page-union residency, duplicate/file-backed attribution, complete staging, and PLE accounting. Do not claim the strict majority-SSD envelope from the current totals.
 
 ## Long-context and KV strategy
 
@@ -250,19 +250,22 @@ Use low-cost CPU methods or GPU-local features where appropriate. An expensive p
 - [x] Add readers for legacy routing, prefill and direct-generation MTP traces, plus a versioned trace-contract draft.
 - [x] Add streaming aligned-prefill comparison and read-only storage profiling.
 - [x] Establish quiet-host `O_DIRECT` storage baseline (54 trials) and RAM/CUDA transfer microbenchmarks.
-- [x] Build 490 split/group-labelled inputs representing 109,802 prefill positions. Four exact cross-split calibration/validation duplicates were removed; 806 conversation positions use synthetic fixtures only. The corpus is not fully traced.
+- [x] Build 490 split/group-labelled inputs representing 109,802 prefill positions. Four exact cross-split calibration/validation duplicates were removed; 806 conversation positions use synthetic fixtures only. A development-only 12-input stratified subset is fully traced; the remaining corpus is reserved for later evaluation.
 - [x] Capture 1,400 prefill positions across 40 layers (56,000 route rows) and validate expert bounds, finite BF16 weights and row normalisation.
 - [x] Repeat CPU-sharing-off prefill captures: all 56,000 route rows, weights and 11,468,800 selected router-input values matched exactly. Convert one trace to 240 FP32 override records and reproduce the 12 generated IDs.
 - [x] Validate one same-request native-pack MTP join: 48 output tokens, 24 timed width-two rounds plus initial singleton, and 1,960 route rows. 1,920 input IDs are known; 40 rejected final-window draft IDs are not in the source trace. All verify-path route weights are the fused zero sentinel.
 - [x] Measure representative no-MTP compute and prompt-path expert staging, and collect a configured 262,144-context no-MTP memory snapshot.
+- [x] Measure direct `O_DIRECT` SSD-read plus pinned H2D overlap separately from the application path; three five-repeat batches showed a 25.9% median wall-time reduction, with Gen1 x16 reported during the second batch.
 - [x] Run matched MTP/no-MTP output comparison: the 48 output IDs match. One run reported 53.65 versus 36.76 decode tok/s, but MTP prefill was slower and cache sizes differed slightly; this is a single-workload diagnostic, not a performance claim.
 - [ ] Capture router logits, true fused verify weights, rejected MTP proposal IDs and per-event deadlines; do not infer unavailable fields from output tokens or zero sentinels.
 - [ ] Resolve cross-mode numerical route drift. Fixed CPU-sharing-off replay is exact; CPU-sharing-off versus auto routes/features still differ despite output-token parity.
-- [ ] Complete unique expert/file-backed residency and duplicate-page attribution, full staging/page-cache budget, and cold-cache application SSD-to-RAM overlap.
-- [ ] Confirm synthetic conversation-fixture adequacy. No approved natural conversation corpus is available; no private history is used.
-- [ ] Record real expert formats/alignment and retrieve/validate prior Strata long-context results and retrieval quality.
+- [ ] Measure unique expert/file-backed residency and duplicate-page attribution for a bounded/mapped configuration, complete the staging/page-cache budget, and measure cold application SSD-to-RAM overlap. The selected reference itself loads and CUDA-registers the full 11.28 GiB expert arena.
+- [ ] Run the selected INT8 reference at 16K/64K/128K/250K with planted-fact retrieval checks. Historical 250K fills are capacity evidence only; the original GSQ run reused a large prefix and overflowed its KV stream.
+- [x] Trace and validate the split-safe subset: one lower-median development input from each available domain × length stratum, 4,484 prefill positions across all 40 layers; validation and held-out inputs untouched.
+- [x] Scope the five synthetic multi-turn conversation fixtures to chat-template/trace plumbing smoke only. No representative natural-conversation coverage is claimed; no private history is used.
+- [x] Record per-layer expert formats and pack/source alignment; audit historical long-context results by exact model/config. None of the found 250K fills establishes retrieval quality.
 
-**Gate: not passed.** Required gaps include incomplete trace fields, full residency attribution, cold application staging and unconfirmed conversation-fixture adequacy. Do not claim strict majority-SSD residency or complete Phase 1 trace coverage from current evidence.
+**Gate: not passed.** Required gaps include incomplete trace fields, cross-mode route drift, bounded expert/page residency, cold application staging, and selected-config long-context retrieval. Do not claim strict majority-SSD residency, natural-conversation coverage, or complete Phase 1 trace coverage from current evidence.
 
 ### Phase 2 — Discrete-event simulator
 

@@ -27,9 +27,21 @@ no-MTP baseline. Separate local `mtp/rt` files total 2,004,039,680 bytes (dense
 plus expert pack). A limited smoke loaded that sidecar with GSQ-RCO and matched
 12 greedy output IDs, but it is not counted as representative MTP validation.
 
-These are file/manifest sizes, not residency measurements. The later configured-
-context memory section attributes the major live allocations; unique expert
-residency and duplicate/file-backed page attribution remain unresolved.
+The native expert manifest lists 40 layers, 256 experts per layer and 13 unique
+gate/up/down quant-format pairs. Per-layer packed offsets and blob sizes are
+4 KiB-aligned; source gate/up/down tensor offsets are 64-byte-aligned but none
+of the 120 starts is 4 KiB-aligned. A source-page union therefore cannot be
+derived by summing tensor spans, and it has not yet been measured.
+
+The selected 262,144-context no-MTP run explicitly logged a buffered load of
+11.28 GiB into the expert arena and `cudaHostRegister PORTABLE ok`. This is
+runtime evidence that the full logical expert payload was present in the
+registered host arena, not an allocation inferred from GGUF size. Its 2.82 GiB
+VRAM expert cache is a duplicate of a subset of that payload. The selected
+baseline therefore exceeds the strict majority-SSD resident-expert threshold
+by itself; it is a Strata reference run, not a Presage SSD-residency result.
+System page-cache pages associated with source GGUF reads and exact arena/page
+overlap remain unattributed.
 
 ## Legacy trace smoke checks
 
@@ -91,6 +103,38 @@ sizes, H2D was approximately 1,459–1,585 MiB/s and pinned D2H
 These are repeated buffer copies, not SSD-to-RAM staging and not model compute.
 The host `memcpy` figure is buffer-size/cache dependent. Raw output is ignored
 at `results/cuda-transfer-profile.tsv`.
+
+## Direct SSD-read and PCIe H2D overlap
+
+Date: 2026-12-26. A new read-only probe used the existing 15,051,128,128-byte
+native GGUF on the local ext4 NVMe filesystem. It issued 1 MiB sequential `O_DIRECT`
+reads into page-aligned CUDA-pinned buffers, then copied 64 MiB to a 1 MiB GPU
+destination. Five repetitions were captured in each of three batches (15 trials
+per arm); the pipeline used four pinned read buffers and synchronized a buffer
+only before reusing it.
+
+| Arm | Median elapsed for 64 MiB payload | Equivalent payload rate |
+| --- | ---: | ---: |
+| Direct read only | 86.049 ms | 743.76 MiB/s |
+| Pinned H2D only | 41.155 ms | 1,555.10 MiB/s |
+| Serialized direct read then H2D | 125.865 ms | 508.48 MiB/s |
+| Four-buffer pipelined direct read + H2D | 93.302 ms | 685.94 MiB/s |
+
+The pipelined arm reduced the serialized arm's median wall time by 25.87%.
+For serialized and pipelined arms, “equivalent payload rate” is 64 MiB divided
+by elapsed time; each arm performs 64 MiB of reads and 64 MiB of H2D copies.
+`nvidia-smi dmon` sampled up to 772 MB/s Rx and 83 MB/s Tx during the first
+batch. In a second batch, all 28 live PCIe polls reported Gen1 x16 while copies
+were queued; the GPU-utilization field remained at its coarse 0% resolution.
+
+This demonstrates that direct storage reads and H2D transfers can overlap on
+this device path. It is not a Strata staging-scheduler result or an application
+cold-cache measurement. `O_DIRECT` bypasses the host page cache; it does not
+prove that the SSD controller had no cached data. No cache flush, file write,
+system setting change, or unrelated-process interruption was used. The third
+batch's raw output remains in ignored
+`results/storage-pcie-overlap-20261226-batch-03.tsv`; earlier outputs were
+retained in the session transcript, not as repository files.
 
 ## Live prefill and MTP smoke checks
 
@@ -242,6 +286,67 @@ exact calibration/validation duplicates. Conversation examples are synthetic
 multi-turn Strata test fixtures; no private conversation history is included.
 Token files and manifests remain in ignored `traces/phase1/corpus-v1/`.
 
+## Split-safe stratified corpus trace subset
+
+Scope decision: the five synthetic multi-turn conversation fixtures are
+plumbing smoke coverage only, not representative natural-conversation evidence.
+For routing workload coverage, trace a reproducible development-only subset:
+one lower-median input (sorted by token count, then stable sample ID) from each
+available domain × length stratum. Length bins are short (≤256 input tokens),
+medium (257–768), and long (>768). The selection has 12 strata, 12 inputs, and
+4,484 prefill positions (input length minus the final token); validation and
+held-out splits remain untouched.
+
+Each selected input is run independently with the original GSQ-RCO pack, INT8
+KV, the selected control vector, no MTP sidecar, a 4,096-token context, fixed
+256-token prefill chunks, and CPU expert sharing disabled; one output token is
+generated per input. Capture all 40 layers' prefill route IDs and BF16 weights,
+with router-input features at layers 0, 1, 3, and 16. This sample is intended
+for short-prompt route/feature and instrumentation coverage, not a
+representative natural workload distribution or a long-context retrieval
+verdict. The local selection manifest, trace files, and run logs are ignored
+under `traces/phase1/stratified-v1/`.
+
+Validation completed: all 12 trace files passed the existing Rust prefill
+reader, and every run log confirmed all 40 model layers executed. The files
+contain 1,040 batches, 179,360 layer-token route rows, and 17,936 router-input
+feature rows. Expert IDs are within 0–255; route weights and captured BF16
+features are finite, and per-row top-8 weight sums range from 0.997559 to
+1.002686. All 4,484 expected prefill positions are present at every layer.
+These traces validate schema and short-prompt route coverage only; they do not
+provide router logits, verify-path weights, rejected MTP drafts, long-context
+retrieval, or natural-conversation representativeness.
+
+## Historical long-context fills and retrieval caveats
+
+The local Strata log for the original GSQ-RCO native pack records a
+262,144-context run with INT8 KV, 4,096 resident KV cells, auto prefill, the
+`pack-gsq`/IQ3_XXS trunk, and no `--mtp` sidecar argument. It reached prompt
+sizes of 3,391, 13,411, 53,531, 130,651, and 249,831 tokens. These were not a
+fresh independent context ladder: at 249,831 tokens, 123,690 were prefix-reused
+and 126,141 newly read, taking 65,166 ms (1,935.7 tok/s for newly read tokens).
+That request logged 92.7 MiB of KV reads from RAM and `OVERFLOW (too few
+resident cells)`. The log has no planted-fact retrieval verdict or input
+fingerprint, so it is capacity/throughput evidence only.
+
+Other local 250K results are not interchangeable with the selected primary
+configuration:
+
+| Artifact/configuration | What it establishes | Limitation |
+| --- | --- | --- |
+| Original GSQ-RCO `strata.log` | 249,831-token prompt under INT8 KV and 262,144 context | Large prefix reuse; KV overflow; no retrieval verdict |
+| E128 compression result | 250,320-token fill under INT8 KV; 7/7 drafts accepted | E128 retains 128 experts/layer in a separate `pack-e128` compressed variant with an MTP sidecar; not the original 256-expert `pack-gsq`; no retrieval verdict |
+| `long-250000.json` | Regular Qwen4-35B-A3B `pack-trunk40`, UD-Q2_K_XL PLE, INT8 KV, prefill argument 2,048; 250,318 tokens | Different checkpoint/pack; MTP startup fell back to no drafter; speed fill only |
+| `long-q4-250k.json` | Same regular Qwen4 trunk/PLE, Q4_0 KV, MTP loaded; 250,318 tokens, 6/6 drafts accepted | Different checkpoint and KV configuration; Q4_0 is not the INT8 reference; speed fill only |
+| `long-250k-pf4096.json` | Regular Qwen4 trunk/PLE, INT8 KV, prefill argument 4,096; 250,322 tokens | Different checkpoint/pack; MTP startup fell back; matching log association and effective chunk size are ambiguous |
+| `exact-auto-deployed-250k.json` | Regular Qwen4 trunk/PLE, auto prefill, INT8 KV; 250,319 tokens read with no request-prefix reuse | Different checkpoint/pack; no retrieval verdict |
+
+The E128 label means 128 retained experts per layer, not a 128K context.
+Historical 16K/64K/128K/250K records are speed fills, not a retrieval ladder;
+an unrelated single 128K recall pass is not sufficient. Phase 1 still needs a
+matched selected-configuration INT8 context ladder with position-controlled
+planted-fact retrieval checks and a recorded pass/fail result.
+
 ## Updated no-MTP memory budget at configured context
 
 Date: 2026-12-26. The follow-up no-MTP run used the selected configuration's
@@ -262,11 +367,11 @@ earlier 4,096-context snapshot for the selected no-MTP configuration.
 | Session: streamed KV, GDN/QSA state, PLE history | Combined dense-plus-session delta 2,312 MiB; approximately 1,071 MiB remaining after subtracting reported native dense projections | Includes GPU-resident KV pages, full-context RoPE/indexer state, GDN state, and other session buffers. The host K/V copies are separately reported as 2.58 GiB pinned RAM. |
 | Native output head | 398 MiB free-memory decrement | `STRATA_TRACE` startup mark. |
 | Other weights/session/drafter startup allocations | 168 MiB free-memory decrement | No MTP drafter was loaded; grouped startup workspaces remain included. |
-| Expert cache | 2,561 slots, logged as 2.82 GiB; 2,936 MiB free-memory decrement | The decrement includes allocator/accounting overhead; do not add it again to whole-GPU usage. |
+| Expert cache | 2,561 slots, logged as 2.82 GiB; 2,936 MiB free-memory decrement | The VRAM slots duplicate a subset of the 11.28 GiB expert arena in registered host RAM; the decrement includes allocator/accounting overhead and is not additive to whole-GPU usage. |
 | Prompt path | 864 MiB `bytes_needed_owned`; 10 MiB decrement at init and 50 MiB during prompt | The capacity estimate and free-memory deltas are different views of shared/pool-backed buffers, not additive allocations. |
 | Verify buffers and binding | 40.2 MiB reported; 44 MiB free-memory decrement | One named portion of verifier/workspace state; included in device total. |
 | PLE file | 11,520,258,240 bytes (10.73 GiB); direct-read table | File size is not resident RAM. Only request rows and buffers are touched; no cache flush was used. |
-| Expert arena and token embedding | 11.28 GiB expert payload; 970 MiB mapped token embedding; `cudaHostRegister` succeeded | File and mapped/pinned pages overlap the process RSS/PSS; payload size is not an additional RAM allocation. |
+| Expert arena and token embedding | Full 11.28 GiB expert payload loaded and `cudaHostRegister` succeeded; 970 MiB token-embedding mapping | The arena is a live host copy; source GGUF cache pages and token-embedding mapping may overlap process/system memory views and were not page-unioned. |
 | Pack weights | 172 MiB | Weight arena allocation is included in the initial GPU mark; do not add twice. |
 | MTP | Not loaded in the selected baseline | Optional MTP sidecar separately reported 1,919 MiB VRAM in the 4,096-context matched run; the server configuration is no-MTP. |
 
@@ -306,11 +411,11 @@ numbers as if they were the same path.
 ## Results
 
 These measurements are preliminary. Representative model compute,
-single-request route/MTP joins, fixed-mode route replay, and a component-accounted
-no-MTP memory budget are documented for the selected local configuration.
-Unique expert residency and duplicate/file-backed page attribution remain
-incomplete. Cold-cache application SSD staging, router logits, rejected draft
-token IDs, and true fused verify-route weights remain unavailable or
-intentionally unmeasured.
+single-request route/MTP joins, fixed-mode route replay, a component-accounted
+no-MTP memory budget, and device-level direct-read/H2D overlap are documented
+for the selected local configuration. Unique expert residency and
+duplicate/file-backed page attribution remain incomplete. Cold-cache
+application SSD staging, router logits, rejected draft token IDs, and true
+fused verify-route weights remain unavailable or intentionally unmeasured.
 Keep raw run outputs and machine-local paths outside version control; do not
 infer end-to-end performance from the storage or transfer microbenchmarks.
