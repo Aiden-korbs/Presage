@@ -26,6 +26,8 @@ evidence and limitations.
   payload sizes, and configured request concurrency.
 - [x] Establish a quiet-host `O_DIRECT` storage baseline: 54 trials over three
   block sizes, two access patterns, three configured depths, and three repeats.
+  Its 0.902–0.905 GB/s random 1–2 MiB proxy is below the 1.5 GB/s trigger; the
+  actual routed-byte roofline has been recalculated in `EXPERIMENTS.md`.
 - [x] Capture a live 1,400-position, 40-layer prefill trace and validate expert
   ID bounds, finite BF16 route weights, and per-row normalization.
 - [x] Run a limited MTP sidecar load/output-parity smoke; the six-round trace
@@ -69,7 +71,9 @@ evidence and limitations.
   contains no retrieval verdict.
 - [ ] Run the selected INT8 reference at the agreed 16K/64K/128K/250K ladder
   with planted-fact retrieval checks. The historical 250K request is not a
-  fresh 250K prefill and logged a KV-streaming overflow.
+  fresh 250K prefill and logged a KV-streaming overflow. Twelve exact-length,
+  unique-code prompt files are validated; the 16K/10% pilot passed with no
+  overflow, and the other eleven fresh-process runs are in progress.
 - [x] Select split-safe corpus trace coverage: one lower-median development
   input from each available domain × length stratum (12 strata, 4,484 prefill
   positions); keep validation/held-out inputs untouched and the remaining

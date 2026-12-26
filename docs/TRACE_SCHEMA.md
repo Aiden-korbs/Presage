@@ -149,3 +149,29 @@ routing dump contained 1,960 records (49 window rows across 40 layers), all
 expert IDs were in 0..255, and 1,920 rows had known input token IDs. The 40
 remaining rows were the rejected draft row in the final window; their token IDs
 remain unknown. All fused verify weights were the documented zero sentinel.
+
+## Source-hook feasibility follow-up
+
+Static inspection found a narrow path for the missing fields, but no new source
+hook or capture has been implemented:
+
+- In the CUDA q4 fused verify route, raw router logits, selected IDs, and
+  normalized weights are available together. An opt-in device snapshot before
+  the per-window buffers are reused can preserve them without a synchronous
+  host read in the routing path. Existing route-statistics mode disables this
+  fused dispatch, and `STRATA_LOGITS_DUMP` is for vocabulary-head logits, not
+  router logits. Instrumented timing must be compared with an uninstrumented
+  matched run.
+- The service trace has draft IDs and accepted-prefix length, but its total
+  window may include lookup-chain rows and does not identify the MTP boundary.
+  A robust rejected-proposal record needs the active draft source, MTP proposal
+  count, accepted-prefix length, and actual rejected input ID when present.
+  The direct-generation trace is a different format and lacks candidate IDs.
+- Scheduler deadlines are logical layer-epoch values, not wall-clock times.
+  Correlating per-event outcomes requires an event ID and records for admission
+  (including current epoch/deadline), worker start, late drop, completion, and
+  demand use. Existing counters are aggregate-only.
+
+These findings establish source feasibility, not trace evidence or parity. The
+available source/build files were read-only during this follow-up; no Strata
+files were changed or rebuilt.

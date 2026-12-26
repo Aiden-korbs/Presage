@@ -37,6 +37,22 @@ retrieval verdict, and KV streaming logged an overflow. Separate E128 and
 regular-Qwen4 250K fills use different model/configuration variants and are not
 retrieval evidence.
 
+The storage-triggered roofline recalculation is recorded: routed payload from
+the expert manifest and selected traces is 378.405 MB/token; the 0.905 GB/s
+random `O_DIRECT` proxy implies a 2.39 tok/s no-cache ceiling and 70.1% total
+byte reduction for 8 tok/s. This remains a device-only bound, not an application
+result or no-go verdict.
+
+An offline LRU replay in recorded prefill trace order estimates 89.9–90.0%
+payload reduction at 0.5–6 GiB and 94.9% at 8 GiB. It is not a residency,
+application-I/O, or decode-cache measurement; details and limitations are in
+`EXPERIMENTS.md`. Static source inspection also located feasible hooks for
+router logits/true verify weights, rejected MTP IDs, and per-event scheduler
+deadlines, but no Strata source was changed. The inspected source tree has
+invalid worktree metadata, while the alternate checkout already has unrelated
+user modifications; identify a clean valid worktree before changing or
+rebuilding Strata.
+
 The corpus scope decision is recorded: trace one lower-median, development-only
 input from each available domain × length stratum; leave validation and held-out
 inputs untouched. A 60-position smoke trace passed the existing prefill reader;
@@ -46,20 +62,23 @@ Synthetic multi-turn fixtures are accepted for plumbing smoke only, not as
 evidence of natural-conversation workload coverage.
 
 The gate remains open: router logits, true verify weights, rejected MTP draft
-IDs and per-event deadlines are unavailable; cross-mode route drift, cold
-application SSD-to-RAM overlap, bounded expert residency and file-backed page
-attribution are unresolved. The selected 16K/64K/128K/250K INT8 retrieval
-ladder remains open. Do not claim natural-conversation coverage without an
-approved corpus. Recheck that no other Strata process is active before any new
-hardware run. A separate Strata `--serve` process was active at final review;
-it was left untouched, so do not start further GPU profiling until its status
-is confirmed clear.
+IDs and per-event deadlines are unavailable; cold application SSD-to-RAM
+overlap, bounded expert residency and file-backed page attribution are
+unresolved. Cross-mode route drift is explicitly scoped to separate
+configurations; cross-mode route parity is not claimed. Twelve exact-length
+16K/64K/128K/250K INT8 retrieval prompts with unique planted codes are validated;
+the 16K/10% fresh-process pilot passed exact-code scoring without overflow, and
+the other eleven cases are running sequentially. Use
+`scripts/score_retrieval_ladder.py` for the final ladder verdict. Do not claim
+natural-conversation coverage without an approved corpus. Check for other
+Strata processes before any new hardware run.
 
 ## Next actions
 
-1. If exact router logits or authoritative verify weights become phase-gate
-   requirements, add a Strata source hook; do not infer them from the existing
-   fused-path zero sentinel.
+1. If exact router logits or authoritative verify weights remain phase-gate
+   requirements, first identify a clean valid Strata worktree, then add an
+   opt-in source hook; do not infer them from the existing fused-path zero
+   sentinel.
 2. Capture rejected MTP proposal IDs at source if draft-history analysis is
    required; the current join only recovers accepted proposals from committed
    output IDs.

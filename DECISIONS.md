@@ -32,3 +32,13 @@
 10. Keep corpus contents and token files under ignored local output directories.
     Preserve explicit split labels and task/document/repository groups; use
     synthetic conversation fixtures rather than private interaction history.
+11. The measured random `O_DIRECT` proxy is below 1.5 GB/s, so recompute the
+    routed-byte roofline before Phase 2. The selected trace/manifest mean is
+    378.405 MB/token; 863.23 MiB/s gives a 2.39 tok/s no-hit ceiling and requires
+    70.1% total SSD-byte reduction for 8 tok/s. Keep the target provisional:
+    strict-budget cache hits and application bandwidth are not measured, so
+    this proxy alone does not establish infeasibility.
+12. Treat CPU-sharing-off and auto-sharing as separate route configurations.
+    Same-mode CPU-sharing-off repeats are bit-identical, but cross-mode ordered
+    top-8 agreement is 42.73%. Route replay/evaluation must match the full
+    execution configuration; generated-text equality is not route parity.

@@ -196,15 +196,17 @@ TG ≤ min(effective SSD bandwidth / B_ssd,
 
 If no physical reads are required, the SSD term is not limiting. Include rejected-draft work, physical alignment/read amplification and PLE or other storage traffic in applicable accounting. Byte-hit fraction is not percentage of expert IDs hit, or end-to-end SSD traffic reduction when speculation wastes bandwidth. This roofline is an optimistic necessary bound, not a performance model.
 
-At illustrative uncached demand of about 378 MB/token, the minimum total SSD byte reduction relative to that demand is:
+At the measured cold routed payload of 378.405 MB/token, the minimum total SSD
+byte reduction relative to that demand is:
 
 | Effective SSD BW | 8 tok/s | 30 tok/s | 50 tok/s | 80 tok/s |
 | ---: | ---: | ---: | ---: | ---: |
+| 0.905 GB/s measured proxy | 70.1% | 92.0% | 95.2% | 97.0% |
 | 1.5 GB/s | 50.4% | 86.8% | 92.1% | 95.0% |
 | 2.0 GB/s | 33.9% | 82.4% | 89.4% | 93.4% |
 | 3.0 GB/s | 0.9% | 73.6% | 84.1% | 90.1% |
 
-With 3 GB/s and no cache, the bandwidth-only ceiling is about 7.9 tok/s; even 8 tok/s needs practical cache headroom. These are illustrative, not claims about this Samsung SSD. Phase 1's read-only quiet-host `O_DIRECT` baseline measured about 863 MiB/s (0.91 GB/s) at the highest-median 1–2 MiB settings. It is a device-only baseline, not application effective bandwidth. Measure expert-sized reads, queue depths, latency distributions, filesystem alignment, concurrent activity and actual PCIe bandwidth; recompute the table. Never select targets using advertised sequential bandwidth alone.
+With 3 GB/s and no cache, the bandwidth-only ceiling is about 7.9 tok/s; even 8 tok/s needs practical cache headroom. The selected trace subset and native expert manifest give a mean cold routed payload of 378.405 MB/token. The quiet-host random `O_DIRECT` proxy measured 860.45–863.23 MiB/s (0.902–0.905 GB/s) at 1–2 MiB and depth 4, below the 1.5 GB/s recalculation trigger. At 863.23 MiB/s, no-cache routed-payload service is capped at 2.39 tok/s; 8 tok/s requires at least 70.1% total byte reduction before PLE, read amplification, or speculative waste. This is not application effective bandwidth or proof the 8 tok/s target is impossible: strict-budget useful-byte hit rate and exact expert/PLE I/O remain to be measured. See `EXPERIMENTS.md`; do not select targets using advertised sequential bandwidth alone.
 
 ### Prefill roofline
 

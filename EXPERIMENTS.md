@@ -90,6 +90,57 @@ the SSD controller has no internal cache. Configured worker depth is not
 necessarily the device's hardware queue depth. Raw trial data is ignored at
 `results/storage-profile-quiet.tsv`.
 
+## Measured routed-byte roofline update
+
+The selected 12-input trace subset contains 4,484 prefill positions. The native
+expert manifest gives a per-expert payload size for each layer; summing its
+40-layer top-8 routes yields 1,696,767,410,176 cold expert-payload bytes, or
+378,404,864 bytes per token (378.405 MB decimal). This is an actual routed-byte
+mean for the selected trace, before cache hits. It excludes PLE traffic,
+read-amplification, speculative waste, and non-expert reads. Because every
+selected expert in a layer has that layer's same packed payload size, this
+mean is also the no-hit demand estimate for any token in this model.
+
+The quiet-host random `O_DIRECT` medians at the closest measured block sizes
+were 860.45 MiB/s (1 MiB, depth 4) and 863.23 MiB/s (2 MiB, depth 4), or
+0.902–0.905 decimal GB/s. These are device-only proxies, not application
+effective bandwidth for the non-4-KiB-aligned source tensors. At 863.23 MiB/s,
+the routed-payload-only ceiling with no useful cache is 2.39 tokens/s.
+
+| Target | Minimum reduction in total SSD bytes versus the cold routed payload |
+| ---: | ---: |
+| 8 tok/s | 70.1% |
+| 30 tok/s | 92.0% |
+| 50 tok/s | 95.2% |
+| 80 tok/s | 97.0% |
+
+These reductions require useful byte hits and must be evaluated against total
+SSD bytes, including read amplification and wasted/speculative traffic. The
+8 tok/s proof target remains provisional rather than disproven: routed payload
+must be reduced by at least 70.1% even before PLE, read amplification, or
+speculative traffic. The required hit rate under a strict residency budget has
+not been measured. This satisfies the README's
+below-1.5-GB/s roofline-recalculation trigger; actual expert reads, PLE traffic,
+and application throughput remain open.
+
+### Trace-order expert-cache simulation (not a residency result)
+
+I also replayed the stratified prefill feature files in their recorded
+chunk-major, layer-major, token/top-8 order, charging one native expert payload
+per selected ID. An independent LRU cache starts empty for each of the 12
+samples. Across 4,484 positions and 1.697 TB of cold routed payload, simulated
+SSD payload was 0.172 TB for 0.5–6 GiB LRU capacities (89.9–90.0% reduction),
+0.087 TB at 8 GiB (94.9%), and 0.080 TB at 10 GiB (95.3%).
+
+This is only a trace-order sensitivity calculation. It does not model Strata's
+profile-ranked RAM arena, GPU expert cache, kernel scheduling, asynchronous
+prefetch, page sharing, PLE, source-read alignment, or other SSD traffic; the
+feature files are prefill routes, not a decode trace. It is not a measured hit
+rate or proof that any `--resident-budget-gib` setting reaches the simulated
+capacity. Actual page-union residency and application I/O remain open.
+Reproduce the calculation with `scripts/simulate_trace_expert_lru.py`, using
+the local selection manifest, trace directory, and native-expert manifest.
+
 ## RAM and CUDA transfer microbenchmark
 
 Date: 2026-12-26. A read/write-free CUDA microbenchmark used 32 MiB maximum
