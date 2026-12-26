@@ -69,15 +69,16 @@ evidence and limitations.
   evidence from other Qwen4 configurations. The selected-model log reached
   249,831 prompt tokens under a 262,144 context, but reused a large prefix and
   contains no retrieval verdict.
-- [ ] Run the selected INT8 reference at the agreed 16K/64K/128K/250K ladder
+- [x] Run the selected INT8 reference at the agreed 16K/64K/128K/250K ladder
   with planted-fact retrieval checks. The historical 250K request is not a
   fresh 250K prefill and logged a KV-streaming overflow. Twelve exact-length,
-  unique-code prompt files are validated. Ten cases passed exact retrieval
-  scoring (16K/64K/128K all depths, plus 250K/10%); 250K/50% hit a CUDA launch
-  failure and 250K/90% found the GPU unavailable, so neither has a recall
-  verdict. A separate Strata server was active during this batch and isolation
-  was not established; do not retry until the service owner confirms it is
-  clear and GPU access is restored.
+  unique-code prompt files passed exact retrieval scoring at every length and
+  depth. The initial 250K/50% and 250K/90% attempts failed before a recall
+  verdict during a GPU/driver incident; after a user restart and a clean
+  single-process preflight, both cases passed with no new kernel allocation,
+  Xid, GPU-loss, TLB, or GSP errors. The post-reboot VRAM time-series sampler
+  did not record samples, so this is retrieval evidence, not complete VRAM
+  coverage.
 - [x] Select split-safe corpus trace coverage: one lower-median development
   input from each available domain × length stratum (12 strata, 4,484 prefill
   positions); keep validation/held-out inputs untouched and the remaining

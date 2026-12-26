@@ -66,17 +66,14 @@ IDs and per-event deadlines are unavailable; cold application SSD-to-RAM
 overlap, bounded expert residency and file-backed page attribution are
 unresolved. Cross-mode route drift is explicitly scoped to separate
 configurations; cross-mode route parity is not claimed. Twelve exact-length
-16K/64K/128K/250K INT8 retrieval prompts with unique planted codes are validated;
-ten cases passed exact-code scoring (all 16K/64K/128K depths and 250K/10%).
-The 250K/50% process ended with a CUDA launch failure; 250K/90% then found no
-GPU. A Strata service on port 8081 had been running since the prior evening, so
-the batch was not verified as isolated. Post-run `nvidia-smi` cannot access the
-GPU, and kernel logs contain NVIDIA MMU/TLB assertions; root cause is unknown.
-The server was left untouched. Do not retry, reset the driver, or change system
-settings until the service owner confirms the process can be stopped and the
-GPU is healthy. The two failed lengths have no retrieval verdict; details are
-in `EXPERIMENTS.md`. Do not claim natural-conversation coverage without an
-approved corpus.
+16K/64K/128K/250K INT8 retrieval prompts with unique planted codes passed
+exact-code scoring at every length and depth. The initial 250K/50% and 250K/90%
+attempts failed during a GPU/driver incident; after a user restart and a clean
+single-process preflight, both passed with no new kernel allocation, Xid,
+GPU-loss, TLB, or GSP errors. The post-reboot one-second VRAM sampler did not
+record samples, so the retries establish retrieval and kernel-error evidence,
+not complete VRAM coverage. The original failure remains unexplained. Do not
+claim natural-conversation coverage without an approved corpus.
 
 ## Next actions
 
@@ -90,10 +87,7 @@ approved corpus.
 3. Measure a bounded/mapped expert-source configuration's unique page union,
    duplicate mappings, PLE residency, and application-level SSD-to-RAM overlap
    without flushing caches or disturbing unrelated processes.
-4. After the server owner confirms it is safe and the GPU is healthy, rerun the
-   two failed 250K cases in a verified uncontended environment; use the scoring
-   script and do not substitute E128 or other Qwen4 fills.
-5. Keep synthetic conversation fixtures scoped to plumbing smoke; obtain an
+4. Keep synthetic conversation fixtures scoped to plumbing smoke; obtain an
    approved natural corpus only if that workload coverage becomes a requirement.
 
 Do not add machine-specific paths or raw model/trace artifacts to Git.

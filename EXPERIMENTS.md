@@ -403,27 +403,38 @@ planted-fact retrieval checks and a recorded pass/fail result.
 Date: 2026-12-27. Twelve exact-length prompts were generated with unique planted
 codes at 10%, 50%, and 90% of 16,384, 65,536, 131,072, and 250,000 input-token
 prompts. Each was launched in a fresh direct-CLI process with the selected
-GSQ-RCO no-MTP configuration, INT8 KV, and 262,144 maximum context. Ten
-processes exited successfully, consumed exactly `N-1` prefill tokens, emitted
-an answer, and had no KV-overflow marker. Exact-code scoring passed all three
-16K, 64K, and 128K cases, plus 250K/10%.
+GSQ-RCO no-MTP configuration, INT8 KV, and 262,144 maximum context. Every case
+exited successfully, consumed exactly `N-1` prefill tokens, emitted an answer,
+and had no KV-overflow marker. Exact-code scoring passed all three 16K, 64K,
+128K, and 250K cases.
 
-The 250K/50% process exited 1 during its first prefill chunk with
-`prefill copy_i32: unspecified launch failure`; it produced no retrieval
-output. The following 250K/90% process also exited 1 before prefill, reporting
-that the embedding could not be pinned and that no GPU devices were found.
-Afterward `nvidia-smi` could not access the RTX 3070. Read-only kernel logs show
-NVIDIA MMU/TLB assertions at approximately 07:14; they do not identify a
-root cause.
+The first 250K/50% attempt exited 1 during its first prefill chunk with
+`prefill copy_i32: unspecified launch failure`; the following 250K/90% attempt
+also exited 1 before prefill, reporting that the embedding could not be pinned
+and that no GPU devices were found. Afterward `nvidia-smi` could not access the
+RTX 3070. Read-only kernel logs show NVIDIA MMU/TLB assertions at approximately
+07:14; they do not identify a root cause. A Strata serving process had been
+listening on port 8081 since the prior evening, but the original batch's
+narrow preflight did not establish that the GPU was otherwise uncontended.
 
-Post-run process inspection found a Strata serving process listening on port
-8081, started the prior evening. The batch's preflight check only searched for
-the exact direct-CLI binary and therefore did not establish that the GPU was
-otherwise uncontended. The server was left untouched. The ten successful
-retrievals are useful preliminary observations, not an isolated ladder result;
-the two failed cases have no recall verdict. Do not retry, reset the driver, or
-change system settings until the process owner confirms the service can be
-stopped and normal GPU access is restored.
+After the failure was recorded, that server was stopped cleanly with user
+approval. The GPU remained inaccessible, so the user restarted the machine.
+The subsequent boot restored `nvidia-smi` and a valid 2.5 GT/s ×16 idle PCIe
+endpoint. The two failed cases were rerun sequentially in a checked
+single-process environment. Sunshine remained a small GPU client, but no
+Strata server or other retrieval process was active. Both reruns exited 0,
+consumed 249,999 prefill tokens, produced exact-code answers, and had no new
+kernel allocation, Xid, GPU-loss, TLB, or GSP errors. The successful retries
+reported 2,624 expert-cache slots (2.89 GiB VRAM), 7,813-token prompt chunks,
+2,169.1 and 2,141.6 prefill tokens/s, and 65.70/63.39 decode tokens/s.
+
+The post-reboot monitor did not produce its intended one-second VRAM samples;
+the sample file contains only its header. It did preserve empty per-case kernel
+error deltas, while the run logs and exact prompt hashes remain the primary
+evidence. The retry therefore establishes retrieval correctness and absence of
+observed kernel errors, not complete VRAM time-series coverage. The earlier
+unrecovered failure remains unexplained; these results do not prove that VRAM
+pressure caused it.
 
 ## Updated no-MTP memory budget at configured context
 
