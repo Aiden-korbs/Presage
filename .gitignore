@@ -1,0 +1,7 @@
+/data/
+/local/
+/results/
+/target/
+/traces/
+__pycache__/
+*.py[cod]

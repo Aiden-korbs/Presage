@@ -1,0 +1,8 @@
+[package]
+name = "presage-hardware-profile"
+version = "0.1.0"
+edition.workspace = true
+
+[[bin]]
+name = "presage-storage-profile"
+path = "src/bin/storage_profile.rs"
