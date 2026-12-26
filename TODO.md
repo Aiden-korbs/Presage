@@ -72,8 +72,12 @@ evidence and limitations.
 - [ ] Run the selected INT8 reference at the agreed 16K/64K/128K/250K ladder
   with planted-fact retrieval checks. The historical 250K request is not a
   fresh 250K prefill and logged a KV-streaming overflow. Twelve exact-length,
-  unique-code prompt files are validated; the 16K/10% pilot passed with no
-  overflow, and the other eleven fresh-process runs are in progress.
+  unique-code prompt files are validated. Ten cases passed exact retrieval
+  scoring (16K/64K/128K all depths, plus 250K/10%); 250K/50% hit a CUDA launch
+  failure and 250K/90% found the GPU unavailable, so neither has a recall
+  verdict. A separate Strata server was active during this batch and isolation
+  was not established; do not retry until the service owner confirms it is
+  clear and GPU access is restored.
 - [x] Select split-safe corpus trace coverage: one lower-median development
   input from each available domain × length stratum (12 strata, 4,484 prefill
   positions); keep validation/held-out inputs untouched and the remaining

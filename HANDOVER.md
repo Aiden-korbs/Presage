@@ -67,11 +67,16 @@ overlap, bounded expert residency and file-backed page attribution are
 unresolved. Cross-mode route drift is explicitly scoped to separate
 configurations; cross-mode route parity is not claimed. Twelve exact-length
 16K/64K/128K/250K INT8 retrieval prompts with unique planted codes are validated;
-the 16K/10% fresh-process pilot passed exact-code scoring without overflow, and
-the other eleven cases are running sequentially. Use
-`scripts/score_retrieval_ladder.py` for the final ladder verdict. Do not claim
-natural-conversation coverage without an approved corpus. Check for other
-Strata processes before any new hardware run.
+ten cases passed exact-code scoring (all 16K/64K/128K depths and 250K/10%).
+The 250K/50% process ended with a CUDA launch failure; 250K/90% then found no
+GPU. A Strata service on port 8081 had been running since the prior evening, so
+the batch was not verified as isolated. Post-run `nvidia-smi` cannot access the
+GPU, and kernel logs contain NVIDIA MMU/TLB assertions; root cause is unknown.
+The server was left untouched. Do not retry, reset the driver, or change system
+settings until the service owner confirms the process can be stopped and the
+GPU is healthy. The two failed lengths have no retrieval verdict; details are
+in `EXPERIMENTS.md`. Do not claim natural-conversation coverage without an
+approved corpus.
 
 ## Next actions
 
@@ -85,8 +90,9 @@ Strata processes before any new hardware run.
 3. Measure a bounded/mapped expert-source configuration's unique page union,
    duplicate mappings, PLE residency, and application-level SSD-to-RAM overlap
    without flushing caches or disturbing unrelated processes.
-4. Run the selected INT8 16K/64K/128K/250K ladder with synthetic planted-fact
-   retrieval checks; do not substitute E128 or other Qwen4 fills.
+4. After the server owner confirms it is safe and the GPU is healthy, rerun the
+   two failed 250K cases in a verified uncontended environment; use the scoring
+   script and do not substitute E128 or other Qwen4 fills.
 5. Keep synthetic conversation fixtures scoped to plumbing smoke; obtain an
    approved natural corpus only if that workload coverage becomes a requirement.
 

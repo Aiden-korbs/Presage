@@ -89,8 +89,21 @@ def score(args: argparse.Namespace) -> int:
             prefill_ok = f"prefill {expected_prefill} tokens" in text
             overflow = "OVERFLOW" in text
             answer, output_present = decoded_answer(text, tokenizer)
+            lower_text = text.lower()
+            runtime_error = any(
+                marker in lower_text
+                for marker in (
+                    "launch failure",
+                    "no devices were found",
+                    "cannot pin",
+                    "cuda error",
+                    "unknown error",
+                )
+            )
             if overflow:
                 status = "KV_OVERFLOW"
+            elif runtime_error and not prefill_ok and not output_present:
+                status = "RUNTIME_ERROR"
             elif not prefill_ok:
                 status = "PREFILL_MISMATCH"
             elif not output_present:

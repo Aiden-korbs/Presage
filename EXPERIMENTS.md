@@ -398,6 +398,33 @@ an unrelated single 128K recall pass is not sufficient. Phase 1 still needs a
 matched selected-configuration INT8 context ladder with position-controlled
 planted-fact retrieval checks and a recorded pass/fail result.
 
+## Fresh INT8 planted-fact retrieval ladder
+
+Date: 2026-12-27. Twelve exact-length prompts were generated with unique planted
+codes at 10%, 50%, and 90% of 16,384, 65,536, 131,072, and 250,000 input-token
+prompts. Each was launched in a fresh direct-CLI process with the selected
+GSQ-RCO no-MTP configuration, INT8 KV, and 262,144 maximum context. Ten
+processes exited successfully, consumed exactly `N-1` prefill tokens, emitted
+an answer, and had no KV-overflow marker. Exact-code scoring passed all three
+16K, 64K, and 128K cases, plus 250K/10%.
+
+The 250K/50% process exited 1 during its first prefill chunk with
+`prefill copy_i32: unspecified launch failure`; it produced no retrieval
+output. The following 250K/90% process also exited 1 before prefill, reporting
+that the embedding could not be pinned and that no GPU devices were found.
+Afterward `nvidia-smi` could not access the RTX 3070. Read-only kernel logs show
+NVIDIA MMU/TLB assertions at approximately 07:14; they do not identify a
+root cause.
+
+Post-run process inspection found a Strata serving process listening on port
+8081, started the prior evening. The batch's preflight check only searched for
+the exact direct-CLI binary and therefore did not establish that the GPU was
+otherwise uncontended. The server was left untouched. The ten successful
+retrievals are useful preliminary observations, not an isolated ladder result;
+the two failed cases have no recall verdict. Do not retry, reset the driver, or
+change system settings until the process owner confirms the service can be
+stopped and normal GPU access is restored.
+
 ## Updated no-MTP memory budget at configured context
 
 Date: 2026-12-26. The follow-up no-MTP run used the selected configuration's
