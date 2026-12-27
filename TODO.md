@@ -6,8 +6,9 @@ Status: **in progress; gate open**. Static inventory, legacy trace readers, a
 validated native-pack route/MTP join, a validated prefill route-override replay,
 a trace-schema draft, a local leakage-aware corpus builder, and storage,
 transfer, device-level SSD/H2D overlap, compute, and component memory profiling
-are in place. Remaining gaps are listed below; see `EXPERIMENTS.md` for the
-evidence and limitations.
+are in place. The selected INT8 retrieval ladder also passed at all four context
+lengths and three depths. Remaining gaps are listed below; see `EXPERIMENTS.md`
+for the evidence and limitations.
 
 - [x] Clone the project and record an initial, non-invasive host inventory.
 - [x] Locate candidate Qwen/GSQ-RCO, Strata, and MTP resources; keep their paths
@@ -61,10 +62,16 @@ evidence and limitations.
   and verifier memory terms at the configured 262,144-token no-MTP context.
   That reference run loaded and CUDA-registered the full 11.28 GiB expert arena,
   so it is not strict-majority-SSD.
-- [ ] Measure page-union residency, source-file cache overlap, and complete
-  pinned/non-pinned staging for a separate bounded or mapped expert-source
-  configuration. Do not add overlapping RSS/PSS, mapped weights, and allocation
-  categories.
+- [x] Run a separate 2 GiB resident-budget diagnostic with the selected GSQ-RCO
+  pack, no MTP, INT8 KV, direct PLE reads, and a 16K prompt. This is a bounded
+  configuration smoke, not the reference or a cold-cache measurement. A valid
+  sampler and read-only `mincore` snapshots found 10.785 GiB of source pages
+  resident before and after the run; this warm page cache alone is above the
+  strict-majority-SSD threshold. Details and limitations are in
+  `EXPERIMENTS.md`.
+- [ ] Complete bounded per-tier residency, duplicate-payload and file-cache
+  overlap accounting, plus PLE and pinned/non-pinned staging. Do not add
+  overlapping RSS/PSS, mapped weights, page cache, and allocation categories.
 - [x] Audit historical long-context logs and distinguish exact GSQ-RCO capacity
   evidence from other Qwen4 configurations. The selected-model log reached
   249,831 prompt tokens under a 262,144 context, but reused a large prefix and
@@ -76,9 +83,10 @@ evidence and limitations.
   depth. The initial 250K/50% and 250K/90% attempts failed before a recall
   verdict during a GPU/driver incident; after a user restart and a clean
   single-process preflight, both cases passed with no new kernel allocation,
-  Xid, GPU-loss, TLB, or GSP errors. The post-reboot VRAM time-series sampler
-  did not record samples, so this is retrieval evidence, not complete VRAM
-  coverage.
+  Xid, GPU-loss, TLB, or GSP errors. The original failure remains unexplained;
+  the successful retrieval retries do not prove a VRAM-pressure cause. Their
+  post-reboot VRAM sampler was header-only; the later valid samples came from a
+  separate 16K bounded diagnostic, not these 250K cases.
 - [x] Select split-safe corpus trace coverage: one lower-median development
   input from each available domain × length stratum (12 strata, 4,484 prefill
   positions); keep validation/held-out inputs untouched and the remaining
@@ -91,7 +99,9 @@ evidence and limitations.
 
 **Gate:** validated execution traces, measured hardware profile, and a complete
 memory budget. Not passed: router logits, true fused verify weights, rejected
-MTP draft IDs, and per-event deadlines are unavailable; cross-mode route drift,
-application-level cold SSD staging, bounded expert residency, and long-context
-retrieval are unresolved. Synthetic conversation fixtures are plumbing-only;
-no natural-conversation workload coverage is claimed.
+MTP draft IDs, and per-event deadlines are unavailable; complete bounded
+per-tier expert residency, duplicate/page-cache/staging attribution, and cold
+application SSD staging are unresolved. CPU-sharing-off and auto-sharing are
+separate route configurations; cross-mode parity is not claimed. The selected
+INT8 long-context retrieval ladder is complete. Synthetic conversation fixtures
+are plumbing-only; no natural-conversation workload coverage is claimed.

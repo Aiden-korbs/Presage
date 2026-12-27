@@ -394,9 +394,9 @@ configuration:
 
 The E128 label means 128 retained experts per layer, not a 128K context.
 Historical 16K/64K/128K/250K records are speed fills, not a retrieval ladder;
-an unrelated single 128K recall pass is not sufficient. Phase 1 still needs a
-matched selected-configuration INT8 context ladder with position-controlled
-planted-fact retrieval checks and a recorded pass/fail result.
+they do not establish retrieval quality. The fresh matched selected-configuration
+INT8 ladder below supplies position-controlled planted-fact checks and an
+exact-code pass/fail result for each length and depth.
 
 ## Fresh INT8 planted-fact retrieval ladder
 
@@ -428,13 +428,58 @@ kernel allocation, Xid, GPU-loss, TLB, or GSP errors. The successful retries
 reported 2,624 expert-cache slots (2.89 GiB VRAM), 7,813-token prompt chunks,
 2,169.1 and 2,141.6 prefill tokens/s, and 65.70/63.39 decode tokens/s.
 
-The post-reboot monitor did not produce its intended one-second VRAM samples;
-the sample file contains only its header. It did preserve empty per-case kernel
-error deltas, while the run logs and exact prompt hashes remain the primary
-evidence. The retry therefore establishes retrieval correctness and absence of
-observed kernel errors, not complete VRAM time-series coverage. The earlier
-unrecovered failure remains unexplained; these results do not prove that VRAM
-pressure caused it.
+The post-reboot monitor for these 250K retries did not produce its intended
+one-second VRAM samples; that sample file contains only its header. It did
+preserve empty per-case kernel error deltas, while the run logs and exact prompt
+hashes remain the primary evidence. The retries therefore establish retrieval
+correctness and absence of observed kernel errors, not VRAM time-series
+coverage for those two cases. A separate bounded diagnostic with a corrected
+sampler is recorded below. The earlier unrecovered failure remains unexplained;
+these results do not prove that VRAM pressure caused it.
+
+## Bounded resident-budget diagnostic
+
+Date: 2026-12-27. This was a separate 2 GiB `--resident-budget-gib` diagnostic,
+not the selected default reference: original GSQ-RCO pack, no MTP, INT8 KV,
+262,144 maximum context, automatic expert cache, direct PLE reads, and I/O
+prefetch disabled. It used a 16,383-token prompt and produced 16 output tokens.
+No other Strata workload was active; Sunshine remained a small GPU client. No
+global cache flush or system setting change was used.
+
+Strata reported 2.00 GiB of experts in page-locked RAM and 2,646 GPU-cache
+slots (2.91 GiB). The prompt ran in two 8,192-token chunks: 7,956.7 ms
+(2,059.0 tok/s), 19,348 experts streamed, and 4,651.7 ms of host expert time.
+The PLE path took 52.4 ms; 16 output tokens decoded at 28.34 tok/s. The run
+exited successfully and produced no new kernel GPU-error markers. These are
+diagnostic timings, not a performance comparison with the selected baseline.
+
+A corrected sampler wrote 28 valid CSV samples at roughly 0.5-second intervals
+from startup through process exit. Sampled maxima were 6,729 MiB for the whole
+GPU, 6,452 MiB for the Strata GPU process, 19,875 MiB RSS and 19,775 MiB PSS;
+sampled minimum `MemAvailable` was 20,785 MiB. These categories overlap and
+must not be added. `/proc/<pid>/status` reported `VmLck=0`; that field did not
+independently account for Strata's CUDA-registered, page-locked 2.00 GiB RAM
+copy. The application log is the evidence for that allocation.
+
+The native-expert manifest defines 120 role spans and a deduplicated union of
+3,030,088 4 KiB source pages (11.559 GiB). Read-only `mincore` snapshots each
+counted 2,827,244 of those pages resident (10.785 GiB, 93.31%), before and after
+the run. The snapshot retained only the counts, not a page-by-page identity
+comparison. This cache volume was already present before the diagnostic and
+was not created solely by it; the run therefore was not a cold-cache
+experiment. The resident source-page bytes alone exceed the 5.64 GiB
+majority-SSD threshold in page-based accounting, so this observed state is not
+a strict majority-SSD result. It also does not by itself resolve overlap with
+the RAM copy, GPU cache, other mappings, or the PLE.
+
+At expert-read handoff, Strata's cumulative counters reported 24,783.2 MB of
+requested bytes held by the file page cache and 3,669.6 MB not held there
+(`mincore` at each read); these are repeated-access byte totals, not unique
+resident pages or a direct measurement of SSD bytes. Explicit `pread` I/O
+prefetch was off. Process-wide `/proc` `read_bytes` reached 15.15 GB over
+startup and the run, but cannot be attributed solely to expert staging. The
+raw sampler, logs, and snapshots remain ignored under
+`traces/phase1/bounded-residency-v3/`.
 
 ## Updated no-MTP memory budget at configured context
 
@@ -501,10 +546,12 @@ numbers as if they were the same path.
 
 These measurements are preliminary. Representative model compute,
 single-request route/MTP joins, fixed-mode route replay, a component-accounted
-no-MTP memory budget, and device-level direct-read/H2D overlap are documented
-for the selected local configuration. Unique expert residency and
-duplicate/file-backed page attribution remain incomplete. Cold-cache
-application SSD staging, router logits, rejected draft token IDs, and true
-fused verify-route weights remain unavailable or intentionally unmeasured.
-Keep raw run outputs and machine-local paths outside version control; do not
-infer end-to-end performance from the storage or transfer microbenchmarks.
+no-MTP memory budget, device-level direct-read/H2D overlap, and a selected
+configuration INT8 retrieval ladder are documented. A bounded diagnostic
+measured source-page-cache residency, but complete per-tier unique expert
+residency, duplicate/file-backed attribution, and cold-cache application SSD
+staging remain open. Router logits, rejected MTP proposal IDs, per-event
+deadlines, and true fused verify-route weights remain unavailable or
+intentionally unmeasured. Keep raw run outputs and machine-local paths outside
+version control; do not infer end-to-end performance from storage or transfer
+microbenchmarks.

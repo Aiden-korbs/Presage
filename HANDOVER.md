@@ -62,18 +62,23 @@ Synthetic multi-turn fixtures are accepted for plumbing smoke only, not as
 evidence of natural-conversation workload coverage.
 
 The gate remains open: router logits, true verify weights, rejected MTP draft
-IDs and per-event deadlines are unavailable; cold application SSD-to-RAM
-overlap, bounded expert residency and file-backed page attribution are
-unresolved. Cross-mode route drift is explicitly scoped to separate
-configurations; cross-mode route parity is not claimed. Twelve exact-length
-16K/64K/128K/250K INT8 retrieval prompts with unique planted codes passed
-exact-code scoring at every length and depth. The initial 250K/50% and 250K/90%
-attempts failed during a GPU/driver incident; after a user restart and a clean
-single-process preflight, both passed with no new kernel allocation, Xid,
-GPU-loss, TLB, or GSP errors. The post-reboot one-second VRAM sampler did not
-record samples, so the retries establish retrieval and kernel-error evidence,
-not complete VRAM coverage. The original failure remains unexplained. Do not
-claim natural-conversation coverage without an approved corpus.
+IDs and per-event deadlines are unavailable; bounded unique expert residency,
+complete page-cache/staging attribution, and cold application SSD-to-RAM
+overlap remain unresolved. CPU-sharing-off and auto-sharing are explicitly
+separate route configurations; cross-mode parity is not claimed. Twelve
+exact-length 16K/64K/128K/250K INT8 retrieval prompts with unique planted codes
+passed exact-code scoring at every length and depth. The initial 250K/50% and
+250K/90% attempts failed during a GPU/driver incident; after a user restart and
+a clean single-process preflight, both passed with no new kernel allocation,
+Xid, GPU-loss, TLB, or GSP errors. The post-reboot one-second VRAM sampler did
+not record samples, so the retries establish retrieval and kernel-error
+evidence, not complete VRAM coverage. A separate 2 GiB bounded diagnostic has
+valid samples: the `mincore` snapshots each counted 10.785 GiB of resident
+expert source pages before and after the run (counts, not a page-identity
+comparison). This is warm-cache evidence, not a strict-majority-SSD result; the
+full accounting is in `EXPERIMENTS.md`. The original failure remains
+unexplained. Do not claim natural-conversation coverage without an approved
+corpus.
 
 ## Next actions
 
@@ -84,9 +89,10 @@ claim natural-conversation coverage without an approved corpus.
 2. Capture rejected MTP proposal IDs at source if draft-history analysis is
    required; the current join only recovers accepted proposals from committed
    output IDs.
-3. Measure a bounded/mapped expert-source configuration's unique page union,
-   duplicate mappings, PLE residency, and application-level SSD-to-RAM overlap
-   without flushing caches or disturbing unrelated processes.
+3. Complete the bounded/mapped expert-source accounting: unique per-tier expert
+   residency, duplicate mappings, PLE/staging/page-cache budget, and cold
+   application SSD-to-RAM overlap, without flushing caches or disturbing
+   unrelated processes.
 4. Keep synthetic conversation fixtures scoped to plumbing smoke; obtain an
    approved natural corpus only if that workload coverage becomes a requirement.
 
